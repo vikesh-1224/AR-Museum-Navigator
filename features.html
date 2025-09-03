@@ -1,0 +1,215 @@
+<html>
+<head>
+  <title>AR MUSEUM NAVIGATOR</title>
+  <script src="https://aframe.io/releases/1.2.0/aframe.min.js"></script>
+  <script src="https://cdn.rawgit.com/jeromeetienne/AR.js/1.7.7/aframe/build/aframe-ar.js"></script>
+
+  <!-- Firebase SDKs -->
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
+
+  <style>
+    body { margin:0; overflow:hidden; font-family: Arial; }
+
+    /* Login container */
+    #login-container {
+      position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      background: white; padding: 20px; border-radius: 10px;
+      box-shadow: 0px 4px 12px rgba(0,0,0,0.3); text-align: center;
+    }
+    #login-container input {
+      margin: 5px; padding: 10px; width: 220px;
+      border: 1px solid #ccc; border-radius: 5px;
+    }
+    #login-container button {
+      margin: 5px; padding: 10px 20px; border: none;
+      border-radius: 5px; background: #2196F3; color: white; cursor: pointer;
+    }
+
+    #logout-btn {
+      position: fixed; top: 10px; right: 10px;
+      padding: 8px 16px; background: red; color: white;
+      border: none; border-radius: 6px; cursor: pointer;
+      display: none;
+    }
+
+    #info-box {
+      position: fixed; bottom: 20px; left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0,0,0,0.8); color: white;
+      padding: 15px; border-radius: 10px; display: none;
+      max-width: 300px; text-align: center;
+    }
+    #info-box button {
+      margin-top: 10px; padding: 6px 12px; border: none;
+      border-radius: 6px; background: #ff9800;
+      color: white; cursor: pointer;
+    }
+
+    /* 🔹 Features Modal */
+    #features-modal {
+      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.7); z-index: 2000;
+    }
+    #features-content {
+      background: white; margin: 8% auto; padding: 20px; border-radius: 12px;
+      width: 85%; max-width: 500px; font-family: Arial; overflow-y: auto;
+      max-height: 80%;
+    }
+    #features-content h2 { text-align: center; color: #4a148c; }
+  </style>
+</head>
+<body>
+  <!-- LOGIN FORM -->
+  <div id="login-container">
+    <h2>🔑 AR Museum Login</h2>
+    <input type="email" id="email" placeholder="Email"><br>
+    <input type="password" id="password" placeholder="Password"><br>
+    <button onclick="login()">Login</button>
+    <button onclick="signup()">Sign Up</button>
+    <p id="login-status"></p>
+    <button onclick="showFeatures()">📌 Show Features</button>
+  </div>
+
+  <!-- LOGOUT BUTTON -->
+  <button id="logout-btn" onclick="logout()">Logout</button>
+  <button onclick="showFeatures()" style="position:absolute; top:15px; left:15px; z-index:1000;">📌 Features</button>
+
+  <!-- AR SCENE (Hidden until login) -->
+  <a-scene id="ar-scene" embedded arjs style="display:none;">
+    <a-entity camera>
+      <a-cursor rayOrigin="camera"></a-cursor>
+    </a-entity>
+    <a-entity cursor="rayOrigin: mouse"></a-entity>
+
+    <a-marker preset="hiro">
+      <!-- Exhibits -->
+      <a-box id="lion" class="clickable" position="-1 0.5 0" color="gold"></a-box>
+      <a-cone id="mask" class="clickable" position="1 0.5 0" color="green"></a-cone>
+      <a-cylinder id="liberty" class="clickable" position="0 0.5 -1" color="blue"></a-cylinder>
+      <a-tetrahedron id="pyramid" class="clickable" position="0 0.5 1" color="brown"></a-tetrahedron>
+      <a-sphere id="gorilla" class="clickable" position="2 0.5 0" color="black"></a-sphere>
+      <a-dodecahedron id="rhino" class="clickable" position="-2 0.5 0" color="gray"></a-dodecahedron>
+      <a-octahedron id="eagle" class="clickable" position="0 0.5 2" color="white"></a-octahedron>
+      <a-ring id="vaquita" class="clickable" position="0 0.5 -2" color="aqua"></a-ring>
+    </a-marker>
+  </a-scene>
+
+  <!-- Info popup -->
+  <div id="info-box"></div>
+
+  <!-- 🔹 Features Modal -->
+  <div id="features-modal">
+    <div id="features-content">
+      <h2>📌 AR Museum Features</h2><hr>
+      <p>✅ <b>Marker-Based AR:</b> Scan Hiro markers to reveal exhibits in 3D.</p>
+      <p>✅ <b>3D Models & Animations:</b> Explore realistic artifacts inside AR space.</p>
+      <p>✅ <b>Interactive Info Panels:</b> Learn history & cultural facts instantly.</p>
+      <p>✅ <b>Multimedia Integration:</b> Enjoy audio, video overlays & museum links.</p>
+      <p>✅ <b>Secure Firebase Login:</b> Personalized AR experience with cloud sync.</p>
+      <p>✅ <b>AR Navigation:</b> Get real-time AR guidance inside the museum.</p>
+      <div style="text-align:center; margin-top:20px;">
+        <button onclick="closeFeatures()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ✅ Firebase Config
+    const firebaseConfig = {
+      apiKey: "AIzaSyAVGgaYviVpR21FGI0_z7dT4Zn6Y6b_ZYk",
+      authDomain: "web-app-ba343.firebaseapp.com",
+      projectId: "web-app-ba343",
+      storageBucket: "web-app-ba343.appspot.com",
+      messagingSenderId: "825698099036",
+      appId: "1:825698099036:web:bfaa50d7436d1c0816ab99",
+      measurementId: "G-G9DFR9NZS6"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const auth = firebase.auth();
+    const db = firebase.firestore();
+
+    // ✅ Exhibits Info
+    const infoBox = document.getElementById('info-box');
+    const exhibits = {
+      lion: { text: "🦁 African Lion: Symbol of strength and courage.", link: "https://en.wikipedia.org/wiki/Lion" },
+      mask: { text: "🎭 Ancient Greek Mask: Used in theater performances.", link: "https://en.wikipedia.org/wiki/Mask_(Greek_theatre)" },
+      liberty: { text: "🗽 Statue of Liberty: Icon of freedom, New York, USA.", link: "https://en.wikipedia.org/wiki/Statue_of_Liberty" },
+      pyramid: { text: "🏜️ Egyptian Pyramid: Tombs of the Pharaohs, Ancient Egypt.", link: "https://en.wikipedia.org/wiki/Egyptian_pyramids" },
+      gorilla: { text: "🦍 Cross River Gorilla: Critically endangered great ape in Africa.", link: "https://en.wikipedia.org/wiki/Cross_River_gorilla" },
+      rhino: { text: "🦏 Black Rhino: Endangered species native to Africa.", link: "https://en.wikipedia.org/wiki/Black_rhinoceros" },
+      eagle: { text: "🦅 Philippine Eagle: Rare eagle from Philippines.", link: "https://en.wikipedia.org/wiki/Philippine_eagle" },
+      vaquita: { text: "🐬 Vaquita: World's rarest marine mammal.", link: "https://en.wikipedia.org/wiki/Vaquita" }
+    };
+
+    // ✅ Click Listener
+    AFRAME.registerComponent('click-listener', {
+      init: function () {
+        this.el.addEventListener('click', () => {
+          const id = this.el.getAttribute('id');
+          if (exhibits[id]) {
+            infoBox.innerHTML = `
+              <div>${exhibits[id].text}</div>
+              <button onclick="window.open('${exhibits[id].link}', '_blank')">More Info</button>
+            `;
+            infoBox.style.display = 'block';
+          }
+        });
+      }
+    });
+    window.addEventListener('DOMContentLoaded', () => {
+      document.querySelectorAll('.clickable').forEach(el => {
+        el.setAttribute('click-listener', '');
+      });
+    });
+
+    // ✅ Firebase Login Functions
+    function login() {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      auth.signInWithEmailAndPassword(email, password)
+        .then(userCredential => {
+          document.getElementById("login-status").innerText = "✅ Login successful";
+          document.getElementById("login-container").style.display = "none";
+          document.getElementById("ar-scene").style.display = "block";
+          document.getElementById("logout-btn").style.display = "block";
+          db.collection("logins").add({
+            uid: userCredential.user.uid,
+            email: userCredential.user.email,
+            timestamp: firebase.firestore.FieldValue.serverTimestamp()
+          });
+        })
+        .catch(error => alert("❌ Login failed: " + error.message));
+    }
+
+    function signup() {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      auth.createUserWithEmailAndPassword(email, password)
+        .then(() => alert("✅ Account created! Now login."))
+        .catch(error => alert("❌ Signup failed: " + error.message));
+    }
+
+    function logout() {
+      auth.signOut().then(() => location.reload());
+    }
+
+    auth.onAuthStateChanged(user => {
+      if (user) {
+        document.getElementById("login-container").style.display = "none";
+        document.getElementById("ar-scene").style.display = "block";
+        document.getElementById("logout-btn").style.display = "block";
+      }
+    });
+
+    // 🔹 Features Modal Functions
+    function showFeatures() {
+      document.getElementById("features-modal").style.display = "block";
+    }
+    function closeFeatures() {
+      document.getElementById("features-modal").style.display = "none";
+    }
+  </script>
+</body>
+</html>
